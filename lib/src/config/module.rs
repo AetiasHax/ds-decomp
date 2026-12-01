@@ -889,17 +889,22 @@ impl Module {
             dsprot_result.map(|r| r.encrypted_ranges.as_slice()).unwrap_or(&[]);
 
         // .ctor and .init
+        let exception_start = exception_data.as_ref().and_then(|e| e.exception_start);
         let (read_only_end, rodata_start) = if let Some(init_functions) =
             self.add_ctor_section(ctor, symbol_map)?
         {
-            if let Some(init_range) = self.add_init_section(symbol_map, AddInitSectionOptions {
-                ctor,
-                init_functions,
-                continuous: false,
-                overriden_function_sizes,
-                dsprot_encrypted_functions,
-                dsprot_encrypted_ranges,
-            })? {
+            // Functions in .ctor can point into .text (before .exception) instead of a separate .init section
+            let in_text = exception_start.is_some_and(|exc| *init_functions.0.last().unwrap() < exc);
+            if !in_text
+                && let Some(init_range) = self.add_init_section(symbol_map, AddInitSectionOptions {
+                    ctor,
+                    init_functions,
+                    continuous: false,
+                    overriden_function_sizes,
+                    dsprot_encrypted_functions,
+                    dsprot_encrypted_ranges,
+                })?
+            {
                 (init_range.0, Some(init_range.1))
             } else {
                 (ctor.start, None)
@@ -970,7 +975,6 @@ impl Module {
         functions.extend(entry_functions);
 
         // All other functions, starting from main
-        let exception_start = exception_data.as_ref().and_then(|e| e.exception_start);
         let text_max = exception_start.unwrap_or(read_only_end);
         let build_info_end = self.find_build_info_end_address(arm9)?;
 
