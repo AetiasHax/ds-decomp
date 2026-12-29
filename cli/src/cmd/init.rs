@@ -6,12 +6,15 @@ use std::{
 use anyhow::{Result, bail};
 use clap::Args;
 use ds_decomp::config::{
-    config::{Config, ConfigAutoload, ConfigModule, ConfigOverlay},
+    config::{Config, ConfigArm9iAutoload, ConfigAutoload, ConfigModule, ConfigOverlay},
     delinks::Delinks,
     module::{AnalysisOptions, Module, ModuleKind},
     symbol::SymbolMaps,
 };
-use ds_rom::rom::{Rom, RomConfig, RomLoadOptions, raw::AutoloadKind};
+use ds_rom::rom::{
+    Rom, RomConfig, RomLoadOptions,
+    raw::{Arm9iAutoloadKind, AutoloadKind},
+};
 use path_slash::PathBufExt;
 use pathdiff::diff_paths;
 
@@ -93,6 +96,9 @@ impl Init {
         let autoloads = autoloads
             .iter()
             .map(|autoload| match autoload.kind() {
+                AutoloadKind::Main => {
+                    todo!() // TODO: Analyze main autoload
+                }
                 AutoloadKind::Itcm => {
                     Ok(Module::analyze_itcm(autoload, &mut symbol_maps, &analysis_options)?)
                 }
@@ -106,8 +112,23 @@ impl Init {
                 )?),
             })
             .collect::<Result<Vec<_>>>()?;
+        let dsi_autoloads = if let Some(arm9i) = rom.arm9i() {
+            arm9i
+                .autoloads(rom.arm9())?
+                .iter()
+                .map(|autoload| {
+                    match autoload.kind() {
+                        Arm9iAutoloadKind::Main => {
+                            todo!() // TODO: Analyze ARM9i
+                        }
+                    }
+                })
+                .collect::<Result<Vec<_>>>()?
+        } else {
+            Vec::new()
+        };
 
-        let mut program = Program::new(main, overlays, autoloads, symbol_maps);
+        let mut program = Program::new(main, overlays, autoloads, dsi_autoloads, symbol_maps);
         if !self.skip_reloc_analysis {
             program.analyze_cross_references(&analysis_options)?;
         }
@@ -115,8 +136,15 @@ impl Init {
         // Generate configs
         let mut rom_config: RomConfig = serde_saphyr::from_reader(open_file(&self.rom_config)?)?;
         rom_config.arm9_bin = self.build_path.join("build/arm9.bin");
-        rom_config.itcm.bin = self.build_path.join("build/itcm.bin");
-        rom_config.dtcm.bin = self.build_path.join("build/dtcm.bin");
+        if let Some(main_autoload_config) = &mut rom_config.main_autoload {
+            main_autoload_config.bin = self.build_path.join("build/main_autoload.bin");
+        }
+        if let Some(itcm_config) = &mut rom_config.itcm {
+            itcm_config.bin = self.build_path.join("build/itcm.bin");
+        }
+        if let Some(dtcm_config) = &mut rom_config.dtcm {
+            dtcm_config.bin = self.build_path.join("build/dtcm.bin");
+        }
         rom_config.unknown_autoloads.iter_mut().for_each(|autoload| {
             autoload.files.bin =
                 self.build_path.join(format!("build/autoload_{}.bin", autoload.index));
@@ -143,6 +171,12 @@ impl Init {
             program.main(),
             program.symbol_maps(),
         )?;
+        let arm9i_autoload_configs = self.arm9i_autoload_configs(
+            &arm9_output_path,
+            &rom_config,
+            program.dsi_autoloads(),
+            program.symbol_maps(),
+        )?;
 
         let enable_dsprot = rom.arm9().dsprot_state().is_present()
             || rom.arm9_overlays().iter().any(|o| o.dsprot_state().is_present());
@@ -155,6 +189,7 @@ impl Init {
             main_module,
             autoloads: autoload_configs,
             overlays: overlay_configs,
+            arm9i_autoloads: arm9i_autoload_configs,
         };
 
         if !self.dry {
@@ -223,8 +258,11 @@ impl Init {
                 bail!("Expected autoload module");
             };
             let (name, code_path) = match kind {
-                AutoloadKind::Itcm => ("itcm".into(), &rom_config.itcm.bin),
-                AutoloadKind::Dtcm => ("dtcm".into(), &rom_config.dtcm.bin),
+                AutoloadKind::Main => {
+                    ("main_autoload".into(), &rom_config.main_autoload.as_ref().unwrap().bin)
+                }
+                AutoloadKind::Itcm => ("itcm".into(), &rom_config.itcm.as_ref().unwrap().bin),
+                AutoloadKind::Dtcm => ("dtcm".into(), &rom_config.dtcm.as_ref().unwrap().bin),
                 AutoloadKind::Unknown(index) => {
                     let Some(rom_autoload) =
                         rom_config.unknown_autoloads.iter().find(|a| a.index == index)
@@ -316,5 +354,56 @@ impl Init {
         }
 
         Ok(overlays)
+    }
+
+    fn arm9i_autoload_configs(
+        &self,
+        path: &Path,
+        rom_config: &RomConfig,
+        modules: &[Module],
+        symbol_maps: &SymbolMaps,
+    ) -> Result<Vec<ConfigArm9iAutoload>> {
+        let mut autoloads = vec![];
+        for module in modules {
+            let code_hash = fxhash::hash64(module.code());
+            let ModuleKind::Arm9iAutoload(kind) = module.kind() else {
+                log::error!("Expected ARM9i autoload module");
+                bail!("Expected ARM9i autoload module");
+            };
+            let (name, code_path) = match kind {
+                Arm9iAutoloadKind::Main => (
+                    "arm9i".to_string(),
+                    &rom_config.dsi.as_ref().unwrap().arm9i_main.as_ref().unwrap().bin,
+                ),
+            };
+
+            let autoload_path = path.join(name);
+            create_dir_all(&autoload_path)?;
+
+            let delinks_path = autoload_path.join("delinks.txt");
+            let symbols_path = autoload_path.join("symbols.txt");
+            let relocs_path = autoload_path.join("relocs.txt");
+
+            if !self.dry {
+                let delinks = Delinks::new(module.sections().clone(), Vec::new(), module.kind());
+                delinks.to_file(&delinks_path)?;
+                symbol_maps.get(module.kind()).unwrap().to_file(&symbols_path)?;
+                module.relocations().to_file(&relocs_path)?;
+            }
+
+            autoloads.push(ConfigArm9iAutoload {
+                module: ConfigModule {
+                    name: module.name().to_string(),
+                    object: Self::make_path(code_path, path)?,
+                    hash: format!("{code_hash:016x}"),
+                    delinks: Self::make_path(delinks_path, path)?,
+                    symbols: Self::make_path(symbols_path, path)?,
+                    relocations: Self::make_path(relocs_path, path)?,
+                },
+                kind,
+            });
+        }
+
+        Ok(autoloads)
     }
 }

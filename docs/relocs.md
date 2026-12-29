@@ -38,3 +38,5 @@ from:FROM kind:KIND to:TO add:ADD module:MODULE
 - `main`: Destination symbol is in the main module.
 - `itcm`: Destination symbol is in ITCM.
 - `dtcm`: Destination symbol is in DTCM.
+- `arm9i`: Destination symbol is in the main autoload of the ARM9i program.
+- `main_autoload`: Destination symbol is in the main autoload. Very few titles have this module.

@@ -21,6 +21,7 @@ pub struct Program {
     main: usize,
     overlays: Range<usize>,
     autoloads: Range<usize>,
+    dsi_autoloads: Range<usize>,
 }
 
 impl Program {
@@ -28,6 +29,7 @@ impl Program {
         main: Module,
         overlays: Vec<Module>,
         autoloads: Vec<Module>,
+        dsi_autoloads: Vec<Module>,
         symbol_maps: SymbolMaps,
     ) -> Self {
         let mut modules = vec![main];
@@ -39,7 +41,10 @@ impl Program {
         modules.extend(autoloads);
         let autoloads = overlays.end..modules.len();
 
-        Self { modules, symbol_maps, main, overlays, autoloads }
+        modules.extend(dsi_autoloads);
+        let dsi_autoloads = autoloads.end..modules.len();
+
+        Self { modules, symbol_maps, main, overlays, autoloads, dsi_autoloads }
     }
 
     pub fn from_config<P: AsRef<Path>>(config_path: P, config: &Config, rom: &Rom) -> Result<Self> {
@@ -72,8 +77,20 @@ impl Program {
                 )?)
             })
             .collect::<Result<Vec<_>>>()?;
+        let dsi_autoloads = config
+            .arm9i_autoloads
+            .iter()
+            .map(|autoload| {
+                Ok(config.load_module(
+                    config_path,
+                    &mut symbol_maps,
+                    ModuleKind::Arm9iAutoload(autoload.kind),
+                    rom,
+                )?)
+            })
+            .collect::<Result<Vec<_>>>()?;
 
-        Ok(Self::new(main, overlays, autoloads, symbol_maps))
+        Ok(Self::new(main, overlays, autoloads, dsi_autoloads, symbol_maps))
     }
 
     pub fn analyze_cross_references(&mut self, options: &AnalysisOptions) -> Result<()> {
@@ -170,6 +187,10 @@ impl Program {
 
     pub fn autoloads(&self) -> &[Module] {
         &self.modules[self.autoloads.clone()]
+    }
+
+    pub fn dsi_autoloads(&self) -> &[Module] {
+        &self.modules[self.dsi_autoloads.clone()]
     }
 
     pub fn by_module_kind(&self, module_kind: ModuleKind) -> Option<&Module> {

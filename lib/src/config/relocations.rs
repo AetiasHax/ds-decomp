@@ -9,7 +9,7 @@ use std::{
     path::Path,
 };
 
-use ds_rom::rom::raw::AutoloadKind;
+use ds_rom::rom::raw::{Arm9iAutoloadKind, AutoloadKind};
 use serde::{Deserialize, Serialize};
 use snafu::Snafu;
 
@@ -357,11 +357,13 @@ impl Relocation {
             RelocationModule::Overlay { id } => Some(ModuleKind::Overlay(*id)),
             RelocationModule::Overlays { .. } => None,
             RelocationModule::Main => Some(ModuleKind::Arm9),
+            RelocationModule::MainAutoload => Some(ModuleKind::Autoload(AutoloadKind::Main)),
             RelocationModule::Itcm => Some(ModuleKind::Autoload(AutoloadKind::Itcm)),
             RelocationModule::Dtcm => Some(ModuleKind::Autoload(AutoloadKind::Dtcm)),
             RelocationModule::Autoload { index } => {
                 Some(ModuleKind::Autoload(AutoloadKind::Unknown(*index)))
             }
+            RelocationModule::Arm9i => Some(ModuleKind::Arm9iAutoload(Arm9iAutoloadKind::Main)),
         }
     }
 
@@ -493,9 +495,11 @@ pub enum RelocationModule {
     Overlay { id: u16 },
     Overlays { ids: Vec<u16> },
     Main,
+    MainAutoload,
     Itcm,
     Dtcm,
     Autoload { index: u32 },
+    Arm9i,
 }
 
 #[derive(Debug, Snafu)]
@@ -534,7 +538,7 @@ pub enum RelocationModuleParseError {
         backtrace: Backtrace,
     },
     #[snafu(display(
-        "{context}: unknown relocation to '{module}', must be one of: overlays, overlay, main, itcm, dtcm, none:\n{backtrace}"
+        "{context}: unknown relocation to '{module}', must be one of: overlays, overlay, main, itcm, dtcm, arm9i, main_autoload, none:\n{backtrace}"
     ))]
     UnknownModule { context: ParseContext, module: String, backtrace: Backtrace },
 }
@@ -559,6 +563,7 @@ impl RelocationModule {
                     return AmbiguousNonOverlayRelocationSnafu { module_kind }.fail();
                 }
                 match kind {
+                    AutoloadKind::Main => Ok(Self::MainAutoload),
                     AutoloadKind::Itcm => Ok(Self::Itcm),
                     AutoloadKind::Dtcm => Ok(Self::Dtcm),
                     AutoloadKind::Unknown(index) => Ok(Self::Autoload { index }),
@@ -579,6 +584,14 @@ impl RelocationModule {
                     Ok(Self::Overlays { ids })
                 } else {
                     Ok(Self::Overlay { id })
+                }
+            }
+            ModuleKind::Arm9iAutoload(kind) => {
+                if modules.next().is_some() {
+                    return AmbiguousNonOverlayRelocationSnafu { module_kind }.fail();
+                }
+                match kind {
+                    Arm9iAutoloadKind::Main => Ok(Self::Arm9i),
                 }
             }
         }
@@ -627,6 +640,16 @@ impl RelocationModule {
                     ))
                 }
             }
+            "main_autoload" => {
+                if options.is_empty() {
+                    Ok(Self::MainAutoload)
+                } else {
+                    Err(Box::new(
+                        UnexpectedOptionsSnafu { context, module: "main_autoload", options }
+                            .build(),
+                    ))
+                }
+            }
             "itcm" => {
                 if options.is_empty() {
                     Ok(Self::Itcm)
@@ -650,6 +673,15 @@ impl RelocationModule {
                     ParseAutoloadIndexSnafu { context, value: options, error }.build()
                 })?,
             }),
+            "arm9i" => {
+                if options.is_empty() {
+                    Ok(Self::Arm9i)
+                } else {
+                    Err(Box::new(
+                        UnexpectedOptionsSnafu { context, module: "arm9i", options }.build(),
+                    ))
+                }
+            }
             _ => Err(Box::new(UnknownModuleSnafu { context, module: value }.build())),
         }
     }
@@ -666,11 +698,13 @@ impl RelocationModule {
                 }
             }
             RelocationModule::Main => module == ModuleKind::Arm9,
+            RelocationModule::MainAutoload => module == ModuleKind::Autoload(AutoloadKind::Main),
             RelocationModule::Itcm => module == ModuleKind::Autoload(AutoloadKind::Itcm),
             RelocationModule::Dtcm => module == ModuleKind::Autoload(AutoloadKind::Dtcm),
             RelocationModule::Autoload { index } => {
                 module == ModuleKind::Autoload(AutoloadKind::Unknown(*index))
             }
+            RelocationModule::Arm9i => module == ModuleKind::Arm9iAutoload(Arm9iAutoloadKind::Main),
         }
     }
 
@@ -698,11 +732,13 @@ impl RelocationModule {
             RelocationModule::Overlay { id } => Some(ModuleKind::Overlay(*id)),
             RelocationModule::Overlays { ids } => ids.first().map(|id| ModuleKind::Overlay(*id)),
             RelocationModule::Main => Some(ModuleKind::Arm9),
+            RelocationModule::MainAutoload => Some(ModuleKind::Autoload(AutoloadKind::Main)),
             RelocationModule::Itcm => Some(ModuleKind::Autoload(AutoloadKind::Itcm)),
             RelocationModule::Dtcm => Some(ModuleKind::Autoload(AutoloadKind::Dtcm)),
             RelocationModule::Autoload { index } => {
                 Some(ModuleKind::Autoload(AutoloadKind::Unknown(*index)))
             }
+            RelocationModule::Arm9i => Some(ModuleKind::Arm9iAutoload(Arm9iAutoloadKind::Main)),
         }
     }
 }
@@ -713,9 +749,13 @@ impl From<ModuleKind> for RelocationModule {
             ModuleKind::Arm9 => Self::Main,
             ModuleKind::Overlay(id) => Self::Overlay { id },
             ModuleKind::Autoload(kind) => match kind {
+                AutoloadKind::Main => Self::MainAutoload,
                 AutoloadKind::Itcm => Self::Itcm,
                 AutoloadKind::Dtcm => Self::Dtcm,
                 AutoloadKind::Unknown(index) => Self::Autoload { index },
+            },
+            ModuleKind::Arm9iAutoload(kind) => match kind {
+                Arm9iAutoloadKind::Main => Self::Arm9i,
             },
         }
     }
@@ -735,9 +775,11 @@ impl Display for RelocationModule {
                 Ok(())
             }
             RelocationModule::Main => write!(f, "main"),
+            RelocationModule::MainAutoload => write!(f, "main_autoload"),
             RelocationModule::Itcm => write!(f, "itcm"),
             RelocationModule::Dtcm => write!(f, "dtcm"),
             RelocationModule::Autoload { index } => write!(f, "autoload({index})"),
+            RelocationModule::Arm9i => write!(f, "arm9i"),
         }
     }
 }

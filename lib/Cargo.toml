@@ -10,7 +10,8 @@ description = "Library for ds-decomp, a DS decompilation toolkit."
 
 [dependencies]
 bytemuck = { version = "1.25", features = ["derive"] }
-ds-rom = "0.8"
+# ds-rom = "0.9"
+ds-rom = { git = "https://github.com/AetiasHax/ds-rom", branch = "0.9.1" }
 log = "0.4"
 serde = "1.0"
 serde-saphyr = "0.0"
@@ -23,9 +24,5 @@ unarm = { version = "2.2", default-features = false, features = [
     "v5te",
 ] }
 
-[lints.clippy]
-from_str_radix_10 = "allow"
-new_without_default = "allow"
-len_without_is_empty = "allow"
-module_inception = "allow"
-if_same_then_else = "allow"
+[lints]
+workspace = true

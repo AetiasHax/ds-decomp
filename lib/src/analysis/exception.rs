@@ -1,7 +1,7 @@
 use std::backtrace::Backtrace;
 
 use bytemuck::{Pod, Zeroable};
-use ds_rom::rom::{Arm9, Autoload, raw::RawBuildInfoError};
+use ds_rom::rom::{Arm9, Arm9Error, Autoload};
 use snafu::Snafu;
 
 use crate::{
@@ -78,7 +78,7 @@ pub enum ExceptionDataError {
     #[snafu(transparent)]
     SectionCode { source: SectionCodeError },
     #[snafu(transparent)]
-    DsRomBuildInfo { source: RawBuildInfoError },
+    Arm9 { source: Arm9Error },
 }
 
 impl<'a> ExceptionData<'a> {

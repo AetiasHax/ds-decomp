@@ -15,7 +15,10 @@ use ds_decomp::config::{
     section::{MigrateSection, Section, SectionKind},
     symbol::{InstructionMode, SymFunction, SymLabel, SymbolKind},
 };
-use ds_rom::rom::{Rom, raw::AutoloadKind};
+use ds_rom::rom::{
+    Rom,
+    raw::{Arm9iAutoloadKind, AutoloadKind},
+};
 use object::{Architecture, BinaryFormat, Endianness, RelocationFlags};
 
 use super::Lcf;
@@ -55,6 +58,10 @@ pub struct ModuleFilterArgs {
     #[arg(long)]
     pub overlay: Vec<u16>,
 
+    /// Include the main autoload and exclude unspecified modules.
+    #[arg(long)]
+    pub main_autoload: bool,
+
     /// Include ITCM and exclude unspecified modules.
     #[arg(long)]
     pub itcm: bool,
@@ -66,6 +73,10 @@ pub struct ModuleFilterArgs {
     /// Include autoload(s) and exclude unspecified modules.
     #[arg(long)]
     pub autoload: Vec<u32>,
+
+    /// Include ARM9i and exclude unspecified modules.
+    #[arg(long)]
+    pub arm9i: bool,
 }
 
 struct Delinker<'a> {
@@ -112,9 +123,11 @@ impl ModuleFilterArgs {
     pub fn is_empty(&self) -> bool {
         !self.main
             && self.overlay.is_empty()
+            && !self.main_autoload
             && !self.itcm
             && !self.dtcm
             && self.autoload.is_empty()
+            && !self.arm9i
     }
 
     pub fn has(&self, module: ModuleKind) -> bool {
@@ -124,9 +137,11 @@ impl ModuleFilterArgs {
         match module {
             ModuleKind::Arm9 => self.main,
             ModuleKind::Overlay(id) => self.overlay.contains(&id),
+            ModuleKind::Autoload(AutoloadKind::Main) => self.main_autoload,
             ModuleKind::Autoload(AutoloadKind::Itcm) => self.itcm,
             ModuleKind::Autoload(AutoloadKind::Dtcm) => self.dtcm,
             ModuleKind::Autoload(AutoloadKind::Unknown(index)) => self.autoload.contains(&index),
+            ModuleKind::Arm9iAutoload(Arm9iAutoloadKind::Main) => self.arm9i,
         }
     }
 }
@@ -158,6 +173,14 @@ impl<'a> Delinker<'a> {
                             .iter()
                             .find_map(|a| (a.kind() == autoload_kind).then_some(a.end_address()))
                             .context("Failed to find end address of autoload")?,
+                        ModuleKind::Arm9iAutoload(autoload_kind) => self
+                            .rom
+                            .arm9i()
+                            .context("Tried to find end address of ARM9i autoload but there is no ARM9i program")?
+                            .autoloads(self.rom.arm9())?
+                            .iter()
+                            .find_map(|a| (a.kind() == autoload_kind).then_some(a.end_address()))
+                            .context("Failed to find end address of ARM9i autoload")?,
                     };
 
                     let symbol_map =

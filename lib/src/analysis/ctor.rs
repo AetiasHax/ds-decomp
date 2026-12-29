@@ -1,6 +1,6 @@
 use std::backtrace::Backtrace;
 
-use ds_rom::rom::{Arm9, Autoload, raw::RawBuildInfoError};
+use ds_rom::rom::{Arm9, Arm9Error, Autoload};
 use snafu::Snafu;
 use unarm::{BlxTarget, Ins};
 
@@ -16,7 +16,7 @@ pub struct CtorRange {
 #[derive(Debug, Snafu)]
 pub enum CtorRangeError {
     #[snafu(transparent)]
-    RawBuildInfo { source: RawBuildInfoError },
+    Arm9 { source: Arm9Error },
     #[snafu(transparent)]
     FunctionAnalysis { source: FunctionAnalysisError },
     #[snafu(display("failed to analyze entrypoint function: {parse_result}\n{backtrace}"))]

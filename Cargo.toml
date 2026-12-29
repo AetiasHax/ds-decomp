@@ -8,3 +8,12 @@ lto = true
 [profile.release-fast]
 inherits = "release"
 lto = false
+
+[workspace.lints.clippy]
+from_str_radix_10 = "allow"
+new_without_default = "allow"
+comparison_chain = "allow"
+len_without_is_empty = "allow"
+module_inception = "allow"
+if_same_then_else = "allow"
+todo = "warn"

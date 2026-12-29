@@ -6,7 +6,7 @@ use ds_decomp::config::{
     module::ModuleKind,
     relocations::{RelocationKind, RelocationModule, Relocations},
 };
-use ds_rom::rom::raw::AutoloadKind;
+use ds_rom::rom::raw::{Arm9iAutoloadKind, AutoloadKind};
 use object::elf::{R_ARM_ABS32, R_ARM_PC24, R_ARM_THM_PC22};
 
 pub trait RelocationKindExt: Sized {
@@ -100,11 +100,13 @@ impl RelocationModuleExt for RelocationModule {
             RelocationModule::Overlays { ids } => Some(ModuleKind::Overlay(*ids.first().unwrap())),
             RelocationModule::Overlay { id } => Some(ModuleKind::Overlay(*id)),
             RelocationModule::Main => Some(ModuleKind::Arm9),
+            RelocationModule::MainAutoload => Some(ModuleKind::Autoload(AutoloadKind::Main)),
             RelocationModule::Itcm => Some(ModuleKind::Autoload(AutoloadKind::Itcm)),
             RelocationModule::Dtcm => Some(ModuleKind::Autoload(AutoloadKind::Dtcm)),
             RelocationModule::Autoload { index } => {
                 Some(ModuleKind::Autoload(AutoloadKind::Unknown(*index)))
             }
+            RelocationModule::Arm9i => Some(ModuleKind::Arm9iAutoload(Arm9iAutoloadKind::Main)),
         }
     }
 
@@ -117,9 +119,11 @@ impl RelocationModuleExt for RelocationModule {
             RelocationModule::None => None,
             RelocationModule::Overlay { .. } => None,
             RelocationModule::Main => None,
+            RelocationModule::MainAutoload => None,
             RelocationModule::Itcm => None,
             RelocationModule::Dtcm => None,
             RelocationModule::Autoload { .. } => None,
+            RelocationModule::Arm9i => None,
         }
     }
 }

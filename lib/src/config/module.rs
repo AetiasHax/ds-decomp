@@ -3,14 +3,14 @@ use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     fmt::Display,
-    str::Utf8Error,
 };
 
 use ds_rom::{
     crypto::dsprot::{self, DsProtDecryptOptions, DsProtDecryptResult},
     rom::{
-        Arm9, Arm9DsProtInfoError, Autoload, Overlay, OverlayDsProtError,
-        raw::{AutoloadKind, RawBuildInfoError},
+        Arm9, Arm9DsProtInfoError, Arm9Error, Arm9LibrariesError, Autoload, Overlay,
+        OverlayDsProtError, OverlayError,
+        raw::{Arm9iAutoloadKind, AutoloadKind},
     },
 };
 use serde::{Deserialize, Serialize};
@@ -70,7 +70,9 @@ pub enum ModuleError {
     #[snafu(transparent)]
     MainFunction { source: MainFunctionError },
     #[snafu(transparent)]
-    RawBuildInfo { source: RawBuildInfoError },
+    Arm9 { source: Arm9Error },
+    #[snafu(transparent)]
+    Overlay { source: OverlayError },
     #[snafu(transparent)]
     SymbolMap { source: SymbolMapError },
     #[snafu(transparent)]
@@ -105,7 +107,7 @@ pub enum ModuleError {
     #[snafu(transparent)]
     ExceptionData { source: ExceptionDataError },
     #[snafu(transparent)]
-    Utf8 { source: Utf8Error },
+    Arm9Libraries { source: Arm9LibrariesError },
     #[snafu(transparent)]
     Arm9DsProtInfo { source: Arm9DsProtInfoError },
     #[snafu(transparent)]
@@ -121,6 +123,7 @@ pub enum ModuleError {
 pub const ENTRY_FN_SYMBOL_NAME: &str = "Entry";
 pub const MAIN_FN_SYMBOL_NAME: &str = "main";
 pub const BUILD_INFO_SYMBOL_NAME: &str = "BuildInfo";
+pub const BUILD_INFO_DSI_SYMBOL_NAME: &str = "BuildInfoDsi";
 pub const AUTOLOAD_CALLBACK_SYMBOL_NAME: &str = "AutoloadCallback";
 pub const OVERLAY_SIGNATURES_SYMBOL_NAME: &str = "OverlaySignatures";
 pub const FIND_EXCEPTION_TABLE_SYMBOL_NAME: &str = "__FindExceptionTable";
@@ -324,7 +327,7 @@ impl Module {
             name: format!("ov{:03}", overlay.id()),
             kind: ModuleKind::Overlay(overlay.id()),
             relocations: Relocations::new(),
-            code: overlay.code().to_vec(),
+            code: overlay.code()?.to_vec(),
             base_address: overlay.base_address(),
             bss_size: overlay.bss_size(),
             default_func_prefix: format!("func_ov{:03}_", overlay.id()),
@@ -1531,6 +1534,7 @@ pub enum ModuleKind {
     Arm9,
     Overlay(u16),
     Autoload(AutoloadKind),
+    Arm9iAutoload(Arm9iAutoloadKind),
 }
 
 impl Display for ModuleKind {
@@ -1539,9 +1543,13 @@ impl Display for ModuleKind {
             ModuleKind::Arm9 => write!(f, "ARM9 main"),
             ModuleKind::Overlay(index) => write!(f, "overlay {index}"),
             ModuleKind::Autoload(kind) => match kind {
+                AutoloadKind::Main => write!(f, "Main autoload"),
                 AutoloadKind::Itcm => write!(f, "ITCM"),
                 AutoloadKind::Dtcm => write!(f, "DTCM"),
                 AutoloadKind::Unknown(index) => write!(f, "autoload {index}"),
+            },
+            ModuleKind::Arm9iAutoload(kind) => match kind {
+                Arm9iAutoloadKind::Main => write!(f, "ARM9i main"),
             },
         }
     }

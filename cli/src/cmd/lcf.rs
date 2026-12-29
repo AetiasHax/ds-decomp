@@ -10,7 +10,10 @@ use clap::Args;
 use ds_decomp::config::{
     config::Config, delinks::Delinks, link_time_const::LinkTimeConst, module::ModuleKind,
 };
-use ds_rom::rom::{Autoload, Rom, raw::AutoloadKind};
+use ds_rom::rom::{
+    Autoload, Rom,
+    raw::{Arm9iAutoloadKind, AutoloadKind},
+};
 use serde::Serialize;
 use strum::IntoEnumIterator as _;
 use tinytemplate::TinyTemplate;
@@ -39,6 +42,21 @@ static ARM9_LCF_TEMPLATE: &str = include_str!("../../../assets/arm9.lcf.template
 
 pub const ARM9_LCF_FILE_NAME: &str = "arm9.lcf";
 pub const ARM9_OBJECTS_FILE_NAME: &str = "objects.txt";
+
+pub const ARM9_MODULE_NAME: &str = "ARM9";
+pub const MAIN_AUTOLOAD_MODULE_NAME: &str = "MAIN_AUTOLOAD";
+pub const ITCM_MODULE_NAME: &str = "ITCM";
+pub const DTCM_MODULE_NAME: &str = "DTCM";
+
+pub fn unknown_autoload_module_name(index: u32) -> String {
+    format!("AUTOLOAD_{index}")
+}
+
+pub fn overlay_module_name(id: u16) -> String {
+    format!("OV{id:03}")
+}
+
+pub const ARM9I_MODULE_NAME: &str = "ARM9I";
 
 #[derive(Serialize, Clone)]
 struct LcfModule {
@@ -194,20 +212,6 @@ impl Lcf {
         format!("OVERLAY_{id}_ID")
     }
 
-    pub fn module_lcf_file_name(kind: ModuleKind) -> String {
-        match kind {
-            ModuleKind::Arm9 => "main.lcf".to_string(),
-            ModuleKind::Autoload(autoload) => match autoload {
-                AutoloadKind::Itcm => "itcm.lcf".to_string(),
-                AutoloadKind::Dtcm => "dtcm.lcf".to_string(),
-                AutoloadKind::Unknown(autoload_index) => {
-                    format!("autoload_{autoload_index:03}.lcf")
-                }
-            },
-            ModuleKind::Overlay(overlay_id) => format!("overlay_{overlay_id:03}.lcf"),
-        }
-    }
-
     fn validate_all_file_names(delinks_map: &DelinksMap) -> Result<()> {
         let mut delink_files: HashMap<String, ModuleKind> = HashMap::new();
         let mut success = true;
@@ -270,18 +274,27 @@ impl LcfModule {
             ModuleKind::Overlay(overlay_id) => {
                 &config.overlays.iter().find(|o| o.id == overlay_id).unwrap().module
             }
+            ModuleKind::Arm9iAutoload(autoload) => {
+                &config.arm9i_autoloads.iter().find(|a| a.kind == autoload).unwrap().module
+            }
         };
 
         let output_file =
             format!("build/{}", module_config.object.file_name().unwrap().to_string_lossy());
         let module_name = match kind {
-            ModuleKind::Arm9 => "ARM9".to_string(),
+            ModuleKind::Arm9 => ARM9_MODULE_NAME.to_string(),
             ModuleKind::Autoload(autoload) => match autoload {
-                AutoloadKind::Itcm => "ITCM".to_string(),
-                AutoloadKind::Dtcm => "DTCM".to_string(),
-                AutoloadKind::Unknown(autoload_index) => format!("AUTOLOAD_{autoload_index}"),
+                AutoloadKind::Main => MAIN_AUTOLOAD_MODULE_NAME.to_string(),
+                AutoloadKind::Itcm => ITCM_MODULE_NAME.to_string(),
+                AutoloadKind::Dtcm => DTCM_MODULE_NAME.to_string(),
+                AutoloadKind::Unknown(autoload_index) => {
+                    unknown_autoload_module_name(autoload_index)
+                }
             },
-            ModuleKind::Overlay(overlay_id) => format!("OV{overlay_id:03}"),
+            ModuleKind::Overlay(overlay_id) => overlay_module_name(overlay_id),
+            ModuleKind::Arm9iAutoload(autoload) => match autoload {
+                Arm9iAutoloadKind::Main => ARM9I_MODULE_NAME.to_string(),
+            },
         };
         let link_section = format!(".{}", module_name.to_lowercase());
 

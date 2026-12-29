@@ -69,6 +69,7 @@ impl FixCtorZero {
                     ModuleKind::Autoload(_) => {
                         log::debug!("Skipping {kind} as it has no .ctor section");
                     }
+                    ModuleKind::Arm9iAutoload(_) => {} // didn't exist before
                 }
                 continue;
             };
@@ -193,9 +194,11 @@ impl FixCtorZero {
                             }
                         }
                         RelocationModule::Main
+                        | RelocationModule::MainAutoload
                         | RelocationModule::Itcm
                         | RelocationModule::Dtcm
-                        | RelocationModule::Autoload { .. } => {}
+                        | RelocationModule::Autoload { .. }
+                        | RelocationModule::Arm9i => {}
                     }
                 }
             }

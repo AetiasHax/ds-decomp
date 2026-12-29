@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use ds_rom::rom::{Arm9AutoloadError, Rom, raw::RawBuildInfoError};
+use ds_rom::rom::{Arm9AutoloadError, Arm9Error, DsiProgramAutoloadError, OverlayError, Rom};
 use snafu::Snafu;
 
 use crate::config::module::ModuleKind;
@@ -10,9 +10,13 @@ pub enum RomGetCodeError {
     #[snafu(display("Module {} not found", module_kind))]
     ModuleNotFound { module_kind: ModuleKind },
     #[snafu(transparent)]
-    RawBuildInfo { source: RawBuildInfoError },
+    Arm9 { source: Arm9Error },
+    #[snafu(transparent)]
+    Overlay { source: OverlayError },
     #[snafu(transparent)]
     Arm9Autoload { source: Arm9AutoloadError },
+    #[snafu(transparent)]
+    DsiProgramAutoload { source: DsiProgramAutoloadError },
 }
 
 pub trait RomExt {
@@ -33,10 +37,22 @@ impl RomExt for Rom<'_> {
                 .arm9_overlays()
                 .get(id as usize)
                 .ok_or_else(|| RomGetCodeError::ModuleNotFound { module_kind: kind })?
-                .code()
+                .code()?
                 .into()),
             ModuleKind::Autoload(autoload_kind) => {
                 let autoloads = self.arm9().autoloads()?;
+                let autoload = autoloads
+                    .iter()
+                    .find(|a| a.kind() == autoload_kind)
+                    .ok_or_else(|| RomGetCodeError::ModuleNotFound { module_kind: kind })?;
+                Ok(autoload.code().to_owned().into())
+            }
+            ModuleKind::Arm9iAutoload(autoload_kind) => {
+                let arm9 = self.arm9();
+                let autoloads = self
+                    .arm9i()
+                    .ok_or_else(|| RomGetCodeError::ModuleNotFound { module_kind: kind })?
+                    .autoloads(arm9)?;
                 let autoload = autoloads
                     .iter()
                     .find(|a| a.kind() == autoload_kind)

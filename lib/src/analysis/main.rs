@@ -1,6 +1,6 @@
 use std::backtrace::Backtrace;
 
-use ds_rom::rom::{Arm9, raw::RawBuildInfoError};
+use ds_rom::rom::{Arm9, Arm9Error};
 use snafu::Snafu;
 use unarm::{AddrLdrStr, Cond, Ins, LdrStrOffset, Reg};
 
@@ -15,7 +15,7 @@ pub struct MainFunction {
 #[derive(Debug, Snafu)]
 pub enum MainFunctionError {
     #[snafu(transparent)]
-    RawBuildInfo { source: RawBuildInfoError },
+    Arm9 { source: Arm9Error },
     #[snafu(transparent)]
     FunctionAnalysis { source: FunctionAnalysisError },
     #[snafu(display("failed to analyze entrypoint function: {parse_result:x?}:\n{backtrace}"))]

@@ -44,7 +44,7 @@ impl FixDsprot {
             for overlay in rom.arm9_overlays_mut() {
                 if overlay.dsprot_state().is_present() {
                     overlay.decrypt_dsprot(&decrypt_options)?;
-                    let code_hash = fxhash::hash64(overlay.code());
+                    let code_hash = fxhash::hash64(overlay.code()?);
                     dsprot_module = Some((ModuleKind::Overlay(overlay.id()), code_hash));
                 }
             }

@@ -7,7 +7,7 @@ use std::{
     ops::Range,
 };
 
-use ds_rom::rom::raw::AutoloadKind;
+use ds_rom::rom::raw::{Arm9iAutoloadKind, AutoloadKind};
 use serde::{Deserialize, Serialize};
 use snafu::Snafu;
 
@@ -548,10 +548,14 @@ impl MigrateSection {
         match module_kind {
             ModuleKind::Arm9 => vec![],
             ModuleKind::Overlay(_) => vec![],
+            ModuleKind::Autoload(AutoloadKind::Main) => vec![],
             ModuleKind::Autoload(AutoloadKind::Dtcm) => vec![MigrateSection::Dtcm],
             ModuleKind::Autoload(AutoloadKind::Itcm) => vec![MigrateSection::Itcm],
             ModuleKind::Autoload(AutoloadKind::Unknown(index)) => {
                 vec![MigrateSection::AutoloadData(index), MigrateSection::AutoloadBss(index)]
+            }
+            ModuleKind::Arm9iAutoload(Arm9iAutoloadKind::Main) => {
+                vec![]
             }
         }
     }

@@ -12,7 +12,7 @@ use ds_decomp::config::{
     module::ModuleKind,
     section::{MigrateSection, Section, SectionInheritOptions, Sections},
 };
-use ds_rom::rom::raw::AutoloadKind;
+use ds_rom::rom::raw::{Arm9iAutoloadKind, AutoloadKind};
 
 use crate::util::toposort::toposort;
 
@@ -282,9 +282,13 @@ impl DelinkFileExt for DelinkFile {
             ModuleKind::Arm9 => format!("{GAP_FILE_PREFIX}main"),
             ModuleKind::Overlay(overlay_id) => format!("{GAP_FILE_PREFIX}ov{overlay_id:03}"),
             ModuleKind::Autoload(kind) => match kind {
+                AutoloadKind::Main => format!("{GAP_FILE_PREFIX}main_autoload"),
                 AutoloadKind::Itcm => format!("{GAP_FILE_PREFIX}itcm"),
                 AutoloadKind::Dtcm => format!("{GAP_FILE_PREFIX}dtcm"),
                 AutoloadKind::Unknown(index) => format!("{GAP_FILE_PREFIX}autoload_{index}"),
+            },
+            ModuleKind::Arm9iAutoload(kind) => match kind {
+                Arm9iAutoloadKind::Main => format!("{GAP_FILE_PREFIX}arm9i"),
             },
         };
 

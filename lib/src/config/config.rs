@@ -5,7 +5,10 @@ use std::{
 
 use ds_rom::{
     crypto::dsprot,
-    rom::{Rom, RomLoadOptions, RomSaveError, raw::AutoloadKind},
+    rom::{
+        Rom, RomLoadOptions, RomSaveError,
+        raw::{Arm9iAutoloadKind, AutoloadKind},
+    },
 };
 use serde::{Deserialize, Serialize};
 use snafu::Snafu;
@@ -31,6 +34,8 @@ pub struct Config {
     pub main_module: ConfigModule,
     pub autoloads: Vec<ConfigAutoload>,
     pub overlays: Vec<ConfigOverlay>,
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub arm9i_autoloads: Vec<ConfigArm9iAutoload>,
 }
 
 #[derive(Debug, Snafu)]
@@ -74,6 +79,11 @@ impl Config {
             ModuleKind::Overlay(id) => {
                 self.overlays.iter().find(|overlay| overlay.id == id).map(|overlay| &overlay.module)
             }
+            ModuleKind::Arm9iAutoload(autoload_kind) => self
+                .arm9i_autoloads
+                .iter()
+                .find(|autoload| autoload.kind == autoload_kind)
+                .map(|autoload| &autoload.module),
         }
     }
 
@@ -93,6 +103,11 @@ impl Config {
                 .iter_mut()
                 .find(|overlay| overlay.id == id)
                 .map(|overlay| &mut overlay.module),
+            ModuleKind::Arm9iAutoload(autoload_kind) => self
+                .arm9i_autoloads
+                .iter_mut()
+                .find(|autoload| autoload.kind == autoload_kind)
+                .map(|autoload| &mut autoload.module),
         }
     }
 
@@ -192,6 +207,13 @@ fn skip_overlay_signed(signed: &bool) -> bool {
 #[derive(Serialize, Deserialize)]
 pub struct ConfigAutoload {
     pub kind: AutoloadKind,
+    #[serde(flatten)]
+    pub module: ConfigModule,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ConfigArm9iAutoload {
+    pub kind: Arm9iAutoloadKind,
     #[serde(flatten)]
     pub module: ConfigModule,
 }
